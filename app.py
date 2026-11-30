@@ -74,6 +74,42 @@ limiter = Limiter(
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger('managerws')
 
+
+TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+
+def turnstile_enforced():
+    return (os.environ.get('TURNSTILE_ENFORCED') or 'false').strip().lower() == 'true'
+
+
+def verify_turnstile_response(token):
+    """Validate a Turnstile response token before accepting an auth request."""
+    if not turnstile_enforced():
+        return True
+    secret = (os.environ.get('TURNSTILE_SECRET_KEY') or '').strip()
+    token = (token or '').strip()
+    if not secret or not token:
+        return False
+    try:
+        response = requests.post(
+            TURNSTILE_VERIFY_URL,
+            data={'secret': secret, 'response': token, 'remoteip': request.remote_addr},
+            timeout=8,
+        )
+        response.raise_for_status()
+        result = response.json()
+    except (requests.RequestException, ValueError):
+        logger.warning('Turnstile verification unavailable; authentication request rejected.')
+        return False
+    expected_hostname = (os.environ.get('TURNSTILE_EXPECTED_HOSTNAME') or 'managerws.onrender.com').strip().lower()
+    actual_hostname = str(result.get('hostname') or '').strip().lower()
+    return result.get('success') is True and actual_hostname == expected_hostname
+
+
+@app.context_processor
+def inject_turnstile_template_config():
+    return {'turnstile_site_key': (os.environ.get('TURNSTILE_SITE_KEY') or '').strip()}
+
 # ---------------------------------------------------------------------------
 # Database
 # ---------------------------------------------------------------------------
@@ -1052,6 +1088,9 @@ def index():
 @limiter.limit('15 per minute')
 def login():
     if request.method == 'POST':
+        if turnstile_enforced() and not verify_turnstile_response(request.form.get('cf-turnstile-response')):
+            flash('No se pudo validar la verificación de seguridad. Inténtalo nuevamente.', 'danger')
+            return render_template('login.html'), 400
         login_identifier = (request.form.get('username') or '').strip()
         password = request.form.get('password') or ''
         # Accept the account username or its registered email address.
@@ -1085,6 +1124,9 @@ def login():
 @app.route('/register', methods=['POST'])
 @limiter.limit('5 per minute')
 def register():
+    if turnstile_enforced() and not verify_turnstile_response(request.form.get('cf-turnstile-response')):
+        flash('No se pudo validar la verificación de seguridad. Inténtalo nuevamente.', 'danger')
+        return redirect(url_for('login'))
     username = (request.form.get('username') or '').strip()
     email = (request.form.get('email') or '').strip().lower()
     password = request.form.get('password') or ''

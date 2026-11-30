@@ -25,12 +25,16 @@
       <div style="text-align:center;margin-top:1rem"><a href="{{ url_for('login') }}">Volver al acceso</a></div>
 
       {% else %}
+      {% if turnstile_site_key %}
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+      {% endif %}
       <form method="POST" action="{{ url_for('login') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Usuario o correo electrónico</label>
         <input name="username" required autocomplete="username" placeholder="Su usuario">
         <label>Contraseña</label>
         <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+        {% if turnstile_site_key %}<div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" style="margin:.75rem 0"></div>{% endif %}
         <button type="submit" class="btn full">Acceder</button>
         <div style="text-align:center;margin-top:.75rem"><a href="{{ url_for('forgot_password') }}">¿Olvidó su contraseña?</a></div>
       </form>
@@ -62,6 +66,7 @@
           <option value="NIO">Nicaragua · Córdoba (C$)</option>
           <option value="MXN">México · Peso ($)</option>
         </select>
+        {% if turnstile_site_key %}<div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" style="margin:.75rem 0"></div>{% endif %}
         <button type="submit" class="btn secondary full">Registrarme</button>
       </form>
 
