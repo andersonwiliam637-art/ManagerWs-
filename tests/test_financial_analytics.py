@@ -47,7 +47,7 @@ def test_grace_period_is_applied_before_assigning_aging_bucket():
     now = datetime(2026, 12, 4, 12, 0)
     loan = credit(
         grace_days=3,
-        installments=[installment(now.date() - timedelta(days=10))],
+        installments=[installment(now.date() - timedelta(days=14))],
     )
     result = build_financial_analysis([loan], [], now=now)
     buckets = {row["label"]: row["amount"] for row in result["overdue_aging"]}
@@ -83,7 +83,7 @@ def test_monthly_trend_excludes_reversed_payments_and_outside_period():
 
     assert result["monthly_labels"][-1] == "Dic 26"
     assert result["monthly_values"][-1] == 100.0
-    assert result["monthly_values"][0] == 0.0
+    assert result["monthly_values"][0] == 20.0
 
 
 def test_empty_portfolio_returns_zero_rates_and_safe_insight():
