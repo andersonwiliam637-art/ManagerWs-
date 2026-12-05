@@ -67,6 +67,10 @@
           <option value="MXN">México · Peso ($)</option>
         </select>
         {% if turnstile_site_key %}<div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="auto" style="margin:.75rem 0"></div>{% endif %}
+        <label style="display:flex;align-items:flex-start;gap:.55rem;text-transform:none;letter-spacing:0;font-size:.82rem;line-height:1.45;margin:.35rem 0 1rem;color:var(--text-secondary);">
+          <input type="checkbox" name="accept_terms" value="yes" required style="width:auto;margin:.12rem 0 0;flex:0 0 auto;">
+          <span>He leído y acepto los <a href="{{ url_for('terms') }}" target="_blank" rel="noopener">Términos de servicio</a> y la <a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">Política de privacidad</a>.</span>
+        </label>
         <button type="submit" class="btn secondary full">Registrarme</button>
       </form>
 
