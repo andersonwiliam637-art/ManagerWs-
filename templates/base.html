@@ -499,6 +499,7 @@ footer a:hover { color: var(--gold); }
         <a href="{{ url_for('dashboard') }}">Dashboard</a>
         <a href="{{ url_for('clients') }}">Clientes</a>
       {% endif %}
+      <a href="{{ url_for('change_password') }}">Seguridad</a>
       <form method="POST" action="{{ url_for('logout') }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" style="background:none;border:0;color:inherit;padding:0;cursor:pointer">Cerrar sesión</button></form>
     {% else %}
       <a href="{{ url_for('login') }}">Acceder</a>
