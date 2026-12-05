@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
+    <div>
+      <h1 style="font-size:1.65rem;color:var(--gold-light);">Análisis financiero</h1>
+      <p style="color:var(--muted);margin-top:.35rem;">Indicadores consolidados de la empresa · Corte {{ analysis.as_of }}</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('dashboard') }}">Volver al panel</a>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Total contractual</h3>
+      <div class="kpi-value gold">{{ money(analysis.total_receivable, currency) }}</div>
+    </div>
+    <div class="card">
+      <h3>Recuperado</h3>
+      <div class="kpi-value success">{{ money(analysis.collected_total, currency) }}</div>
+      <p style="color:var(--muted);font-size:.8rem;">Recuperación: {{ analysis.recovery_rate }}%</p>
+    </div>
+    <div class="card">
+      <h3>Saldo pendiente</h3>
+      <div class="kpi-value">{{ money(analysis.outstanding_total, currency) }}</div>
+    </div>
+    <div class="card">
+      <h3>Saldo vencido</h3>
+      <div class="kpi-value danger">{{ money(analysis.overdue_total, currency) }}</div>
+      <p style="color:var(--muted);font-size:.8rem;">Mora sobre saldo pendiente: {{ analysis.delinquency_rate }}%</p>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:1.5rem;">
+    <div class="card">
+      <h3>Evolución de cobranza · 6 meses</h3>
+      <div class="chart-box"><canvas id="financialCollectionChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Lectura de indicadores</h3>
+      <div style="display:grid;gap:.8rem;margin-top:.8rem;">
+        {% for insight in analysis.insights %}
+        <div class="notice" style="line-height:1.55;">{{ insight }}</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  {% if analysis_level >= 2 %}
+  <div class="grid-2" style="margin-top:1.5rem;">
+    <div class="card">
+      <h3>Antigüedad de mora</h3>
+      <p style="color:var(--muted);font-size:.82rem;margin:.35rem 0 1rem;">Saldo vencido después de aplicar el período de gracia de cada crédito.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Antigüedad</th><th style="text-align:right;">Saldo</th></tr></thead>
+          <tbody>
+            {% for item in analysis.overdue_aging %}
+            <tr><td>{{ item.label }}</td><td style="text-align:right;">{{ money(item.amount, currency) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Mayores concentraciones de saldo</h3>
+      <p style="color:var(--muted);font-size:.82rem;margin:.35rem 0 1rem;">Principales clientes por saldo contractual pendiente.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Cliente</th><th style="text-align:right;">Saldo</th></tr></thead>
+          <tbody>
+            {% for item in analysis.top_exposures %}
+            <tr><td>{{ item.name }}</td><td style="text-align:right;">{{ money(item.balance, currency) }}</td></tr>
+            {% else %}
+            <tr><td colspan="2">No hay saldos pendientes registrados.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if analysis_level >= 3 %}
+  <div class="card" style="margin-top:1.5rem;">
+    <h3>Vencimientos programados · Próximos 90 días</h3>
+    <p style="color:var(--muted);font-size:.82rem;margin:.35rem 0 1rem;">Importes de cuotas pendientes por fecha contractual. Es una vista del calendario actual, no una garantía de cobro futuro.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ventana</th><th style="text-align:right;">Importe programado</th></tr></thead>
+        <tbody>
+          {% for item in analysis.forecast %}
+          <tr><td>{{ item.label }}</td><td style="text-align:right;">{{ money(item.amount, currency) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <p style="color:var(--muted);font-size:.75rem;margin-top:1.25rem;line-height:1.5;">
+    Los indicadores se calculan con los registros de esta empresa y las cuotas/pagos guardados en ManagerWS. Son herramientas operativas de seguimiento; no sustituyen una conciliación contable ni una revisión profesional.
+  </p>
+</div>
+
+<script>
+Chart.defaults.color = '#A1A1A6';
+Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+Chart.defaults.font.size = 12;
+new Chart(document.getElementById('financialCollectionChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ analysis.monthly_labels|tojson }},
+    datasets: [{
+      label: 'Cobranza registrada',
+      data: {{ analysis.monthly_values|tojson }},
+      backgroundColor: 'rgba(201, 162, 39, 0.75)',
+      borderColor: 'rgba(201, 162, 39, 1)',
+      borderWidth: 1,
+      borderRadius: 6
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.04)' } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+</script>
+{% endblock %}
