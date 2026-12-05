@@ -1,34 +1,33 @@
-# Fase 14 — facturación recurrente
+# Fase 14 — facturación ManagerWS mediante Recurrente
 
-## Integración seleccionada
+## Arquitectura actual en el código
 
-- Backend único de cobros: Flask en Railway.
-- Base de datos: conexión PostgreSQL privada de Supabase al esquema `managerws`.
-- Proveedor: PayPal Subscriptions API y webhook firmado.
-- Las Edge Functions antiguas no forman parte del flujo de facturación de esta versión.
+- Backend: Flask en Render.
+- Persistencia: PostgreSQL con esquema managerws en Neon.
+- Checkout: enlaces alojados de Recurrente para Pro, Business y Enterprise.
+- Webhook: POST /webhooks/recurrente.
+- La activación del acceso depende de eventos de pago verificados; volver desde la página de checkout no activa por sí solo una suscripción.
 
 ## Controles incorporados
 
-- Checkout cerrado por defecto (`PAYPAL_ENABLED=false`).
-- No se derivan moneda/precio PayPal de país ni del precio local en la pantalla.
-- Plan ID, moneda e importe se configuran por plan, y se muestran explícitamente al cliente.
-- Antes de crear suscripción, el backend consulta PayPal y exige plan activo, ciclo regular mensual, moneda coincidente e importe coincidente.
-- Evita un segundo checkout cuando la organización ya tiene una suscripción PayPal activa/en estado de cobro, y bloquea intentos pendientes consecutivos durante 15 minutos.
-- El retorno del navegador no activa la cuenta; la activación depende del webhook verificado.
-- Webhooks tienen registro de eventos y tratamiento de duplicados; no se almacenan datos de tarjetas.
+- Verificación de firma Svix/Recurrente sobre el cuerpo original del webhook.
+- Rechazo de firmas ausentes o inválidas.
+- Idempotencia por ID de evento y por transacción del proveedor.
+- El evento intent.succeeded valida el plan configurado, el estado de pago, la moneda y el importe esperado antes de activar la suscripción.
+- Los eventos de suscripción actualizan estado, gracia y cancelación, pero un evento de creación/actualización sin cobro confirmado no concede acceso.
+- Los pagos fallidos pasan a past_due con un período de gracia configurable.
+- Los planes se resuelven por organización y el webhook exige que el cliente se vincule a una cuenta activa/verificada.
 
-## Variables de configuración
+## Variables de entorno
 
-- `PAYPAL_MODE=live`
-- `PAYPAL_ENABLED=false` hasta el momento de la verificación controlada
-- `PAYPAL_CURRENCY=USD` para la primera activación
-- `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`
-- `PAYPAL_PLAN_PRO_USD`, `PAYPAL_PLAN_BUSINESS_USD`, `PAYPAL_PLAN_ENTERPRISE_USD`
-- `PAYPAL_PRICE_PRO_USD`, `PAYPAL_PRICE_BUSINESS_USD`, `PAYPAL_PRICE_ENTERPRISE_USD`
-- `BILLING_GRACE_DAYS=3`
+- RECURRENTE_WEBHOOK_SECRET
+- RECURRENTE_PRODUCT_PRO_ID
+- RECURRENTE_PRODUCT_BUSINESS_ID
+- RECURRENTE_PRODUCT_ENTERPRISE_ID
+- BILLING_GRACE_DAYS=3
 
-No compartir Client Secret, claves DB ni otros secretos en el chat o en Git. La moneda y los importes deben coincidir con los planes reales de PayPal. La lista oficial de monedas no incluye GTQ, HNL, NIO ni CRC; no crear variables de plan en esas monedas esperando que PayPal Subscription las acepte.
+Guardar el secreto únicamente en Render. No incluirlo en Git ni compartirlo por chat.
 
-## Alcance no certificado
+## Verificación pendiente
 
-Las pruebas locales no demuestran conectividad PostgreSQL remota, despliegue, ni cobros Live. No se dispone de Sandbox para este usuario; cualquier comprobación transaccional posterior en Live será un cargo real. La estructura de migraciones Alembic tampoco está finalizada. Recurrente no está conectado al flujo Flask en este release.
+Las pruebas automatizadas del repositorio usan firmas y payloads de prueba. No demuestran por sí solas que el webhook Live de Recurrente esté configurado correctamente, que los IDs de producto coincidan con el panel del proveedor, ni que una transacción real haya activado/cancelado el plan. Realizar esas verificaciones primero en una organización de staging o con una ventana de prueba acordada.
