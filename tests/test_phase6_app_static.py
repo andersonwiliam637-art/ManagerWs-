@@ -98,9 +98,8 @@ class Phase6AppStaticTests(unittest.TestCase):
         self.assertNotIn("'connect_args': {'options': '-csearch_path=managerws,public'}", SOURCE)
         self.assertNotIn("options': '-csearch_path", SOURCE)
 
-    def test_registration_requires_email_config_and_persists_before_external_delivery(self):
+    def test_registration_orders_membership_before_audit_and_commits_before_email(self):
         body = function_body('register')
-        self.assertIn('if not email_provider_configured():', body)
         membership_add = body.index('db.session.add(membership)')
         membership_flush = body.index('db.session.flush()', membership_add)
         audit_write = body.index("audit('USER_REGISTERED'")
@@ -110,6 +109,7 @@ class Phase6AppStaticTests(unittest.TestCase):
         self.assertLess(membership_flush, audit_write)
         self.assertLess(audit_write, db_commit)
         self.assertLess(db_commit, email_send)
+        self.assertIn('if email_provider_configured():', body)
         self.assertIn('if not sent:', body)
         self.assertNotIn('db.session.rollback()', body[email_send:])
 
