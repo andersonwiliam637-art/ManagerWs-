@@ -37,6 +37,18 @@
     </div>
   </div>
 
+  {% if has_financial_analysis %}
+  <div class="card" style="margin-top: 1.5rem; border-color: var(--border-gold);">
+    <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <h3>Análisis financiero</h3>
+        <p style="color:var(--muted);font-size:.88rem;margin-top:.25rem;">Indicadores de recuperación, cartera y tendencias de cobranza según tu plan.</p>
+      </div>
+      <a class="btn" href="{{ url_for('financial_analysis') }}">Abrir análisis</a>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="grid-2" style="margin-top: 1.5rem;">
     <div class="card">
       <h3>Cobranza · Últimos 6 meses</h3>
