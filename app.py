@@ -34,6 +34,7 @@ from financial_analytics import build_financial_analysis
 # ---------------------------------------------------------------------------
 app = Flask(__name__)
 
+IS_STAGING = os.environ.get('APP_ENV', '').strip().lower() == 'staging'
 IS_PRODUCTION = (
     os.environ.get('FLASK_ENV', '').strip().lower() == 'production'
     or os.environ.get('RENDER', '').strip().lower() == 'true'
@@ -61,9 +62,12 @@ app.config.update(
 )
 
 csrf = CSRFProtect(app)
+# A single-instance staging service may use an in-process limiter. Production
+# continues to require a shared Redis-compatible store.
+redis_uri = os.environ.get('REDIS_URL') or ('memory://' if IS_STAGING else None)
 storage_uri = normalize_redis_storage_uri(
-    os.environ.get('REDIS_URL'),
-    is_production=IS_PRODUCTION,
+    redis_uri,
+    is_production=IS_PRODUCTION and not IS_STAGING,
 )
 limiter = Limiter(
     get_remote_address,
@@ -130,7 +134,7 @@ if db_url and db_url.startswith('postgres://'):
     db_url = db_url.replace('postgres://', 'postgresql://', 1)
 if IS_PRODUCTION and not db_url:
     raise RuntimeError('DATABASE_URL debe estar definida en producción.')
-if IS_PRODUCTION and not os.environ.get('REDIS_URL'):
+if IS_PRODUCTION and not IS_STAGING and not os.environ.get('REDIS_URL'):
     raise RuntimeError('REDIS_URL debe estar definida en producción para rate limiting compartido entre instancias.')
 
 app.config['SQLALCHEMY_DATABASE_URI'] = db_url or 'sqlite:///managerws_gt.db'
