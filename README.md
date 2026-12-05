@@ -1,69 +1,87 @@
-# ManagerWS — Phase 14 billing core (candidato de staging)
+# ManagerWS
 
-ManagerW.S is being rebuilt as a multi-tenant SaaS with a shared core and vertical modules for lenders and distributors.
+ManagerWS is a multi-tenant SaaS platform for credit portfolios, collections, customer records, and business operations.
 
-## Phase 1 + Phase 2
+## Runtime architecture
 
-### Security / SaaS foundation
-- Organization + Membership multi-tenancy.
-- Prepared roles: owner, admin, manager, seller, collector, accountant, viewer.
-- Password hashing with PBKDF2-SHA256.
-- Email verification and password reset tokens.
-- CSRF protection and rate limits.
-- Hardened session cookies and production security headers.
-- No default administrator password.
-- Administrative mutations use POST + CSRF.
-- Audit log.
-- Production requires explicit secrets/database/SMTP configuration.
+- Application: Flask + SQLAlchemy, packaged with Docker.
+- Hosting: Render Web Service, linked to this GitHub repository. Production deploys from main.
+- Database: Neon PostgreSQL, private schema managerws.
+- Rate limiting: Redis-compatible service via REDIS_URL.
+- Transactional email: Resend HTTP API or SMTP. Resend is recommended for Render Free.
+- Subscriptions: Recurrente hosted checkout links and signed webhook at /webhooks/recurrente.
+- Bot protection: Cloudflare Turnstile, controlled by TURNSTILE_ENFORCED.
 
-### Financial core
-- Money stored as `NUMERIC(14,2)`.
-- Credit contract stores principal, total receivable, annual rate, interest method, term, frequency and dates.
-- `LoanInstallment` stores the individual payment schedule.
-- `PaymentAllocation` records exactly which installments receive each payment.
-- Payments are allocated FIFO to oldest unpaid installments.
-- `LedgerEntry` records disbursement, payment and reversal events.
-- Financial payments are reversed rather than silently deleted.
-- PostgreSQL row locks protect concurrent payment operations.
-- Overdue installments and credit status are refreshed from schedule state.
-- Credit detail page shows schedule and ledger.
+Do not assume that a successful Docker deploy proves that PostgreSQL, email, Recurrente, or registration are functioning. Verify each dependency independently.
 
-## Current financial conventions
+## Core capabilities
 
-- Rate is annual percentage. `24` means 24% annual.
-- `simple`: flat/simple interest prorated across periods.
-- `amortized`: periodic amortization.
-- Monthly installments use calendar-month arithmetic, including safe end-of-month rollover (for example, Jan 31 → Feb 28/29).
-- Late fees are calculated from the configured grace period, fee type/value, and optional cap when installments become overdue.
+- Organization + Membership multi-tenancy with organization-scoped data access.
+- Password hashing, email verification, password recovery, CSRF protection, rate limiting, and audit logging.
+- Credit schedules, payment allocations, cash operations, collection workflows, and an auditable ledger.
+- Recurrente subscription activation from verified, idempotently processed webhook events.
+- Plan-gated financial analytics:
+  - Pro: portfolio, recovery, outstanding balances, and six-month collection trends.
+  - Business: Pro analytics plus overdue aging and largest outstanding exposures.
+  - Enterprise: Business analytics plus scheduled installments in 30/60/90-day windows.
+- The financial analytics module is deterministic and calculated from records belonging to the active organization. It does not yet call an external LLM.
 
-## Billing status
+## Financial analytics access
 
-The Flask backend contains a PayPal recurring-subscription checkout and signed webhook handler. PayPal checkout is disabled by default and the backend validates the active plan's monthly frequency, currency and amount against configuration before creating a subscription. See `PAYPAL_LIVE_HANDOFF.md` for the Live account handoff. The repository shared for deployment (`andersonwiliam637-art/ManagerWs-`) was empty at the last inspection. This package has not been deployed and no Live transaction was tested. Recurrente is **not wired into the Flask login/UI flow**; legacy Supabase Edge Functions are out of this billing path. `PaymentRequest` remains a temporary manual bridge.
+The /analisis-financiero route requires:
+1. An authenticated user.
+2. The reports.read permission in the active organization.
+3. A current Pro, Business, or Enterprise subscription.
 
-## Database migrations
+The Basic/Gratis tier does not include the premium analysis module.
 
-Flask-Migrate/Alembic is installed, but `migrations/` does not yet contain a versioned Alembic environment/revisions. Treat schema migration as a release blocker; do not assume `flask db upgrade` will modify the existing Supabase schema. Review `MIGRATION_BLOCKERS_AND_PLAN.md` before deployment.
+## Local development
 
-Never use `AUTO_CREATE_DB=true` in production.
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements-dev.txt
+    export AUTO_CREATE_DB=true
+    export DATABASE_URL=sqlite:///managerws_gt.db
+    python app.py
 
-## Local execution
+Run checks:
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-export AUTO_CREATE_DB=true
-python app.py
-```
+    python -m py_compile app.py financial.py financial_analytics.py
+    python -m pytest -q
 
-For production use PostgreSQL, Redis-backed rate limiting, HTTPS and SMTP. Do not deploy until the remaining security and financial test phases are complete.
+## Production configuration
 
-## Tests
+Configure secrets only in Render environment variables. See DEPLOYMENT_CHECKLIST_MANAGERWS.md.
 
-Development tests use pytest. Install the development requirements and run the full test suite:
+Minimum production settings include:
 
-```bash
-python -m pip install -r requirements-dev.txt
-python -m py_compile app.py financial.py
-python -m pytest -q
-```
+- FLASK_ENV=production
+- AUTO_CREATE_DB=false
+- SECRET_KEY
+- DATABASE_URL pointing to the intended Neon PostgreSQL database
+- REDIS_URL
+- PUBLIC_BASE_URL
+- EMAIL_PROVIDER=resend, RESEND_API_KEY, and EMAIL_FROM
+- RECURRENTE_WEBHOOK_SECRET and the three configured Recurrente product IDs
+- Turnstile site/secret keys and a verified hostname before enforcement is enabled
+
+Never put production secrets, database URLs, customer exports, or local SQLite files in Git.
+
+## Database migration safety
+
+migrations/ still does not contain a complete, versioned Alembic environment. Historical SQL files are not a verified automatic migration chain. Do not run flask db upgrade, db.create_all(), or historical SQL against production as a shortcut. Back up the database, compare the actual managerws schema to the ORM, and test reviewed migrations on isolated staging first.
+
+## Operational endpoints
+
+- GET /health: HTTP process liveness.
+- GET /ready: database readiness check.
+
+Configure Render's liveness check to /health; separately monitor /ready to detect database connectivity issues.
+
+## Release discipline
+
+- Work on feature branches.
+- Require CI tests to pass before merging to main.
+- Render production must deploy only from main.
+- Do not test signup, migrations, or payments against production data.
+- Verify signed Recurrente webhook delivery and email confirmation in a separate staging environment before declaring a release production-ready.
