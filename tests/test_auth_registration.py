@@ -40,16 +40,21 @@ class TestAuthRegistration:
             },
         )
 
-    def test_registration_is_blocked_without_email_provider_and_creates_no_records(self):
-        with patch.object(managerws, "email_provider_configured", return_value=False):
+    def test_registration_persists_company_when_email_provider_is_not_configured(self):
+        with patch.object(managerws, "email_provider_configured", return_value=False), patch.object(
+            managerws, "send_email"
+        ) as send_email:
             response = self.register()
 
         assert response.status_code == 302
+        assert send_email.call_count == 0
         with managerws.app.app_context():
-            assert managerws.User.query.count() == 0
-            assert managerws.Organization.query.count() == 0
-            assert managerws.Membership.query.count() == 0
-            assert managerws.EmailVerificationToken.query.count() == 0
+            assert managerws.User.query.count() == 1
+            assert managerws.Organization.query.count() == 1
+            assert managerws.Membership.query.count() == 1
+            assert managerws.EmailVerificationToken.query.count() == 1
+            user = managerws.User.query.filter_by(email="demo@example.com").one()
+            assert user.email_verified is False
 
     def test_registration_persists_company_when_email_provider_rejects_message(self):
         with patch.object(managerws, "email_provider_configured", return_value=True), patch.object(
