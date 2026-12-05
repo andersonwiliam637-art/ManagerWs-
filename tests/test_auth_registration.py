@@ -37,8 +37,32 @@ class TestAuthRegistration:
                 "organization_name": "Empresa Demo",
                 "business_type": "distributor",
                 "currency": "GTQ",
+                "accept_terms": "yes",
             },
         )
+
+    def test_registration_requires_terms_and_privacy_acceptance(self):
+        with patch.object(managerws, "email_provider_configured", return_value=True), patch.object(
+            managerws, "send_email"
+        ) as send_email:
+            response = self.client.post(
+                "/register",
+                data={
+                    "username": "empresa_demo",
+                    "email": "demo@example.com",
+                    "password": "CorrectHorseBattery!27",
+                    "organization_name": "Empresa Demo",
+                    "business_type": "distributor",
+                    "currency": "GTQ",
+                },
+            )
+
+        assert response.status_code == 302
+        assert send_email.call_count == 0
+        with managerws.app.app_context():
+            assert managerws.User.query.count() == 0
+            assert managerws.Organization.query.count() == 0
+            assert managerws.Subscription.query.count() == 0
 
     def test_registration_persists_company_when_email_provider_is_not_configured(self):
         with patch.object(managerws, "email_provider_configured", return_value=False), patch.object(
@@ -113,6 +137,16 @@ class TestAuthRegistration:
             assert organization.business_type == "distributor"
             assert token_row.used_at is None
             assert token_row.expires_at > managerws.utcnow()
+            demo = managerws.Subscription.query.filter_by(organization_id=organization.id).one()
+            assert demo.plan == "Gratis"
+            assert demo.status == "trialing"
+            assert demo.amount == managerws.Decimal("0.00")
+            assert demo.current_period_end == demo.trial_end
+            assert demo.trial_end > managerws.utcnow()
+            assert demo.metadata_json["trial_type"] == "basic_demo"
+            assert demo.metadata_json["auto_charge"] is False
+            assert managerws.AuditLog.query.filter_by(action="TERMS_PRIVACY_ACCEPTED").count() == 1
+            assert managerws.AuditLog.query.filter_by(action="BASIC_DEMO_STARTED").count() == 1
 
         # An unverified account must not establish a session.
         blocked = self.client.post(
@@ -199,10 +233,56 @@ class TestAuthRegistration:
             is_active=True,
             email_verified=True,
         )
+        organization = managerws.Organization(
+            name="Password Test Org",
+            slug="password-test-org",
+            business_type="lender",
+            currency="GTQ",
+        )
         with managerws.app.app_context():
-            managerws.db.session.add(user)
+            managerws.db.session.add_all([user, organization])
+            managerws.db.session.flush()
+            managerws.db.session.add(managerws.Membership(
+                user_id=user.id,
+                organization_id=organization.id,
+                role="owner",
+                is_active=True,
+            ))
             managerws.db.session.commit()
             return user.id
+
+    def test_authenticated_user_can_change_password_after_confirming_current_password(self):
+        user_id = self.create_active_user()
+        with self.client.session_transaction() as session:
+            session["user_id"] = user_id
+            session["organization_id"] = 1
+
+        rejected = self.client.post(
+            "/change-password",
+            data={
+                "current_password": "WrongCurrentPassword!27",
+                "new_password": "NewCorrectHorseBattery!38",
+                "confirm_password": "NewCorrectHorseBattery!38",
+            },
+        )
+        assert rejected.status_code == 302
+        with managerws.app.app_context():
+            user = managerws.db.session.get(managerws.User, user_id)
+            assert managerws.check_password_hash(user.password, "CorrectHorseBattery!27")
+
+        changed = self.client.post(
+            "/change-password",
+            data={
+                "current_password": "CorrectHorseBattery!27",
+                "new_password": "NewCorrectHorseBattery!38",
+                "confirm_password": "NewCorrectHorseBattery!38",
+            },
+        )
+        assert changed.status_code == 302
+        assert changed.headers["Location"].endswith("/login")
+        with managerws.app.app_context():
+            user = managerws.db.session.get(managerws.User, user_id)
+            assert managerws.check_password_hash(user.password, "NewCorrectHorseBattery!38")
 
     def test_password_reset_sends_link_and_updates_password(self):
         self.create_active_user()
