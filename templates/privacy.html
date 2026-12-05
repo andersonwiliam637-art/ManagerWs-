@@ -1,20 +1,45 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="container" style="max-width: 800px;">
-  <h1 class="section-title" style="margin-top: 0;">Política de privacidad</h1>
-  <div class="card" style="line-height: 1.7; color: var(--text-secondary);">
-    <p style="margin-bottom: 1rem;">
-      ManagerW.S recopila únicamente la información necesaria para el funcionamiento del servicio: 
-      nombre de usuario, contraseña (almacenada de forma segura con hash), datos de clientes y créditos 
-      que usted registra, y registros de solicitudes de pago.
-    </p>
-    <p style="margin-bottom: 1rem;">
-      No vendemos ni compartimos sus datos con terceros con fines comerciales. 
-      La información se utiliza exclusivamente para prestar y mejorar el servicio.
-    </p>
-    <p>
-      Puede solicitar la eliminación de su cuenta y datos asociados contactando al soporte oficial.
-    </p>
+<div class="container" style="max-width:900px;">
+  <h1 class="section-title" style="margin-top:0;">Política de privacidad y tratamiento de datos</h1>
+  <div class="card" style="line-height:1.75;color:var(--text-secondary);">
+    <p style="margin-bottom:1rem;"><strong>Versión:</strong> 2026-12-04. Esta política explica qué información procesa ManagerWS, para qué se utiliza y cómo puede el titular presentar una solicitud relacionada con sus datos.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">1. Datos que podemos recopilar</h2>
+    <ul style="padding-left:1.25rem;margin-bottom:1rem;">
+      <li><strong>Cuenta y autenticación:</strong> nombre de usuario, correo electrónico, hash de contraseña (no la contraseña en texto legible), estado de verificación, tokens temporales de verificación y recuperación, y fecha de creación e inicio de sesión.</li>
+      <li><strong>Empresa y equipo:</strong> nombre de la empresa, tipo de actividad, moneda, usuarios, roles, membresías y permisos.</li>
+      <li><strong>Información operativa que la empresa registra:</strong> nombres y teléfonos de clientes, notas, expedientes, créditos, cuotas, saldos, pagos, vencimientos, asignaciones, actividades de cobranza, movimientos de caja y comprobantes.</li>
+      <li><strong>Seguridad y auditoría:</strong> dirección IP, agente de usuario del navegador, fecha, hora, actor y metadatos de eventos relevantes de acceso, administración y operación.</li>
+      <li><strong>Suscripciones:</strong> plan seleccionado, estado de suscripción, identificadores de eventos y transacciones de Recurrente, importes, moneda y fechas de renovación. Los datos de tarjeta o credenciales de pago se gestionan en el proveedor de pagos; ManagerWS no debe solicitar la contraseña bancaria ni el PIN del cliente.</li>
+    </ul>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">2. Finalidades del tratamiento</h2>
+    <p style="margin-bottom:1rem;">Utilizamos la información para crear y administrar cuentas y empresas, autenticar usuarios, verificar correos, recuperar o cambiar contraseñas, prestar los módulos contratados, registrar operaciones, mostrar reportes, gestionar suscripciones, prevenir fraude y abuso, atender soporte, mantener la seguridad y cumplir obligaciones legales aplicables.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">3. Datos de los clientes de cada empresa</h2>
+    <p style="margin-bottom:1rem;">La empresa que utiliza ManagerWS decide qué datos de sus clientes incorpora y es responsable de contar con la autorización, información o fundamento legal que corresponda para registrarlos. ManagerWS procesa esos datos para proporcionar las funciones solicitadas y no adquiere la propiedad de los expedientes, documentos, saldos o registros financieros introducidos por la empresa.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">4. Proveedores y transferencias</h2>
+    <p style="margin-bottom:1rem;">Para operar el servicio podemos utilizar proveedores que procesan información por cuenta de ManagerWS, entre ellos Render (alojamiento de la aplicación), Neon (base de datos), Redis/Render Key Value (control de solicitudes), el proveedor de correo configurado (Resend o SMTP), Cloudflare Turnstile (protección contra automatización abusiva) y Recurrente (cobro de suscripciones y notificaciones de pago). Estos proveedores pueden procesar o alojar información fuera de Guatemala, según su infraestructura y configuración. No compartimos datos para que terceros los vendan con fines publicitarios.</p>
+    <p style="margin-bottom:1rem;">El módulo de análisis financiero de ManagerWS utiliza cálculos internos sobre los registros de la empresa. Actualmente no envía expedientes ni información financiera de clientes a Hugging Face ni a un modelo generativo externo. Si en el futuro se incorpora procesamiento externo de IA sobre esos datos, se informará antes de habilitarlo y se documentarán sus finalidades y controles.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">5. Seguridad</h2>
+    <p style="margin-bottom:1rem;">Aplicamos controles técnicos y organizativos como contraseñas almacenadas mediante hash, protección CSRF, límites de solicitudes, verificación de correo, control de acceso por rol, separación lógica por empresa, registros de auditoría y conexiones HTTPS. Ningún sistema puede garantizar seguridad absoluta; ante un incidente se evaluará el alcance y se adoptarán las medidas razonables de contención y comunicación que correspondan.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">6. Conservación</h2>
+    <p style="margin-bottom:1rem;">Conservamos la información mientras la cuenta y la relación de servicio permanezcan activas y, después, durante el tiempo razonablemente necesario para resolver disputas, mantener trazabilidad, respaldos y cumplir obligaciones legales o contractuales. Los datos pueden permanecer temporalmente en copias de respaldo antes de su eliminación definitiva conforme al ciclo operativo aplicable.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">7. Solicitudes de los titulares</h2>
+    <p style="margin-bottom:1rem;">Una persona puede solicitar información sobre los datos asociados a su cuenta y pedir su corrección, actualización o eliminación, cuando corresponda. Para proteger la cuenta, podremos verificar la identidad y la autoridad de quien presenta la solicitud. Algunas constancias financieras, registros de auditoría o datos que deban conservarse por motivos legales o de seguridad podrían no eliminarse inmediatamente; explicaremos el motivo y el alcance de la respuesta.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">8. No venta de información</h2>
+    <p style="margin-bottom:1rem;">ManagerWS no vende listas de clientes, expedientes, datos financieros ni información personal. El acceso por parte de proveedores se limita a lo necesario para prestar, proteger y mantener el servicio.</p>
+
+    <h2 style="color:var(--text);font-size:1.05rem;margin:1.25rem 0 .5rem;">9. Contacto y solicitudes</h2>
+    <p style="margin-bottom:1rem;">Para consultas de privacidad, corrección o eliminación de cuenta, utiliza el canal de soporte publicado en esta plataforma: <a href="https://wa.me/50254154016" target="_blank" rel="noopener">Soporte ManagerWS por WhatsApp</a>. No envíes contraseñas, códigos de verificación, PIN bancarios ni secretos de acceso por ese canal.</p>
+
+    <p style="border-top:1px solid var(--border);padding-top:1rem;font-size:.85rem;">Esta política debe revisarse con asesoría jurídica antes de usarla como documento contractual definitivo, especialmente para operaciones con clientes fuera de Guatemala y para las categorías de datos financieros que cada empresa incorpore.</p>
   </div>
 </div>
 {% endblock %}
