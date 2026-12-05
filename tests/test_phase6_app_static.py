@@ -98,20 +98,37 @@ class Phase6AppStaticTests(unittest.TestCase):
         self.assertNotIn("'connect_args': {'options': '-csearch_path=managerws,public'}", SOURCE)
         self.assertNotIn("options': '-csearch_path", SOURCE)
 
-    def test_registration_orders_membership_before_audit_and_commits_before_email(self):
+    def test_registration_orders_membership_demo_and_audit_before_commit_and_email(self):
         body = function_body('register')
         membership_add = body.index('db.session.add(membership)')
         membership_flush = body.index('db.session.flush()', membership_add)
+        demo_create = body.index('demo_subscription = Subscription(')
         audit_write = body.index("audit('USER_REGISTERED'")
+        terms_audit = body.index("audit('TERMS_PRIVACY_ACCEPTED'")
         db_commit = body.index('db.session.commit()')
         email_send = body.index('sent = send_email')
         self.assertLess(membership_add, membership_flush)
-        self.assertLess(membership_flush, audit_write)
-        self.assertLess(audit_write, db_commit)
+        self.assertLess(membership_flush, demo_create)
+        self.assertLess(demo_create, audit_write)
+        self.assertLess(audit_write, terms_audit)
+        self.assertLess(terms_audit, db_commit)
         self.assertLess(db_commit, email_send)
+        self.assertIn("request.form.get('accept_terms') != 'yes'", body)
+        self.assertIn('BASIC_DEMO_DAYS', SOURCE)
         self.assertIn('if email_provider_configured():', body)
         self.assertIn('if not sent:', body)
         self.assertNotIn('db.session.rollback()', body[email_send:])
+
+    def test_staging_schema_bootstrap_requires_two_explicit_staging_flags(self):
+        self.assertIn("os.environ.get('APP_ENV', '').strip().lower() == 'staging'", SOURCE)
+        self.assertIn("os.environ.get('ALLOW_STAGING_SCHEMA_BOOTSTRAP', 'false').strip().lower() == 'true'", SOURCE)
+        self.assertIn("allow_staging_bootstrap", SOURCE)
+
+    def test_password_change_requires_current_password_and_audits_change(self):
+        body = function_body('change_password')
+        self.assertIn('check_password_hash(user.password, current_password)', body)
+        self.assertIn("audit('PASSWORD_CHANGED'", body)
+        self.assertIn('session.clear()', body)
 
 
 if __name__ == '__main__':
