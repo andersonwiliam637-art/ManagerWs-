@@ -98,11 +98,20 @@ class Phase6AppStaticTests(unittest.TestCase):
         self.assertNotIn("'connect_args': {'options': '-csearch_path=managerws,public'}", SOURCE)
         self.assertNotIn("options': '-csearch_path", SOURCE)
 
-    def test_registration_requires_a_complete_email_provider_before_persisting(self):
+    def test_registration_requires_email_config_and_persists_before_external_delivery(self):
         body = function_body('register')
         self.assertIn('if not email_provider_configured():', body)
+        membership_add = body.index('db.session.add(membership)')
+        membership_flush = body.index('db.session.flush()', membership_add)
+        audit_write = body.index("audit('USER_REGISTERED'")
+        db_commit = body.index('db.session.commit()')
+        email_send = body.index('sent = send_email')
+        self.assertLess(membership_add, membership_flush)
+        self.assertLess(membership_flush, audit_write)
+        self.assertLess(audit_write, db_commit)
+        self.assertLess(db_commit, email_send)
         self.assertIn('if not sent:', body)
-        self.assertIn('db.session.rollback()', body)
+        self.assertNotIn('db.session.rollback()', body[email_send:])
 
 
 if __name__ == '__main__':
