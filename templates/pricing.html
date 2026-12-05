@@ -42,6 +42,17 @@
     </p>
   </div>
 
+  <div class="card" style="margin-bottom:1.5rem;border-color:var(--border-gold);">
+    <div style="display:flex;gap:1rem;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;">
+      <div>
+        <span class="badge gold">Prueba de bienvenida</span>
+        <h2 style="margin:.65rem 0 .35rem;color:var(--gold-light);">Básico · 7 días de demostración</h2>
+        <p style="color:var(--text-secondary);line-height:1.6;">Cada empresa nueva puede evaluar las herramientas esenciales durante siete días, sin registrar tarjeta y sin cobro automático. Al terminar, la cuenta conserva el acceso al inicio de sesión y a la selección de plan; para continuar operando deberá activar una suscripción.</p>
+      </div>
+      <div style="font-size:1.5rem;font-weight:700;color:var(--gold-light);white-space:nowrap;">Q 0.00</div>
+    </div>
+  </div>
+
   <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: stretch;">
     {% for name, label in [('pro', 'Pro'), ('business', 'Business'), ('enterprise', 'Enterprise')] %}
     {% set details = plan_content[name] %}
