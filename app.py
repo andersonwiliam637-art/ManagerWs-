@@ -27,6 +27,7 @@ from sqlalchemy import Numeric, CheckConstraint, UniqueConstraint, Index, or_, f
 from sqlalchemy.exc import IntegrityError
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from redis_config import normalize_redis_storage_uri
+from financial_analytics import build_financial_analysis
 
 # ---------------------------------------------------------------------------
 # App configuration
@@ -160,6 +161,14 @@ RECURRENTE_CHECKOUT_URLS = {
 }
 
 PLAN_NAMES = {'Gratis', 'pro', 'business', 'enterprise'}
+FINANCIAL_ANALYSIS_PLAN_LEVELS = {
+    'gratis': 0, 'basic': 0, 'básico': 0,
+    'pro': 1, 'business': 2, 'enterprise': 3,
+}
+
+
+def financial_analysis_level(plan_name):
+    return FINANCIAL_ANALYSIS_PLAN_LEVELS.get((plan_name or 'gratis').strip().lower(), 0)
 DUMMY_PASSWORD_HASH = generate_password_hash('managerws-dummy-password', method='pbkdf2:sha256:600000')
 SUBSCRIPTION_STATUSES = {'approval_pending', 'trialing', 'active', 'past_due', 'paused', 'canceled', 'unpaid', 'expired'}
 ROLES = {'owner', 'admin', 'manager', 'seller', 'collector', 'accountant', 'viewer'}
@@ -1169,7 +1178,13 @@ def register():
     try:
         db.session.add_all([user, org])
         db.session.flush()
-        db.session.add(Membership(organization_id=org.id, user_id=user.id, role='owner'))
+
+        membership = Membership(organization_id=org.id, user_id=user.id, role='owner')
+        db.session.add(membership)
+        # PostgreSQL enforces fk_audit_org_actor: the owner membership must exist
+        # before USER_REGISTERED is inserted into audit_log.
+        db.session.flush()
+
         db.session.add(EmailVerificationToken(
             user_id=user.id,
             token_hash=generate_password_hash(raw, method='pbkdf2:sha256:600000'),
@@ -1177,21 +1192,8 @@ def register():
         ))
         audit('USER_REGISTERED', actor_user_id=user.id, organization_id=org.id,
               target_type='user', target_id=user.id)
-
-        token = make_token({'uid': user.id, 'secret': raw}, 'email-verification')
-        base_url = os.environ.get('PUBLIC_BASE_URL') or request.url_root
-        verification_url = urljoin(base_url.rstrip('/') + '/', url_for('verify_email', token=token))
-        sent = send_email(
-            user.email,
-            'Verifica tu cuenta de ManagerW.S',
-            f'Verifica tu cuenta aquí:\n\n{verification_url}\n\nEl enlace vence en 24 horas.',
-        )
-        if not sent:
-            db.session.rollback()
-            flash('No se creó la cuenta porque no pudimos enviar el correo de verificación. Revisa la configuración de correo e inténtalo nuevamente.', 'danger')
-            return redirect(url_for('login'))
-
-        # Persist the company and owner only after the verification email was accepted.
+        # Commit the account atomically before attempting external email delivery.
+        # A transient email outage must not roll back a valid company registration.
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -1201,6 +1203,24 @@ def register():
         db.session.rollback()
         logger.exception('Falló el alta de empresa; la transacción fue revertida.')
         flash('No se pudo completar el registro. No se creó la empresa; inténtalo nuevamente.', 'danger')
+        return redirect(url_for('login'))
+
+    token = make_token({'uid': user.id, 'secret': raw}, 'email-verification')
+    base_url = os.environ.get('PUBLIC_BASE_URL') or request.url_root
+    verification_url = urljoin(base_url.rstrip('/') + '/', url_for('verify_email', token=token))
+    try:
+        sent = send_email(
+            user.email,
+            'Verifica tu cuenta de ManagerW.S',
+            f'Verifica tu cuenta aquí:\n\n{verification_url}\n\nEl enlace vence en 24 horas.',
+        )
+    except Exception:
+        sent = False
+        logger.exception('La empresa fue creada, pero falló el envío del correo de verificación.')
+
+    if not sent:
+        logger.warning('Empresa %s creada; correo de verificación pendiente para %s.', org.id, user.id)
+        flash('Tu empresa ya fue creada. El correo de verificación no pudo enviarse ahora; utiliza «Reenviar verificación» cuando el servicio esté disponible.', 'warning')
         return redirect(url_for('login'))
 
     flash('Cuenta y empresa creadas. Revisa tu correo para verificar la cuenta antes de iniciar sesión.', 'success')
@@ -1374,6 +1394,8 @@ def dashboard():
     subscription = (Subscription.query.filter_by(organization_id=membership.organization_id)
                     .order_by(Subscription.created_at.desc()).first())
     has_active_subscription = bool(subscription and subscription.is_current)
+    analysis_level = financial_analysis_level(subscription.plan if subscription else 'gratis')
+    has_financial_analysis = bool(has_active_subscription and analysis_level >= 1)
     total_lent = sum((Decimal(str(c.total)) for c in credits), Decimal('0.00'))
     total_paid = sum((Decimal(str(c.paid)) for c in credits), Decimal('0.00'))
     pending = max(Decimal('0.00'), total_lent - total_paid)
@@ -1402,7 +1424,37 @@ def dashboard():
     }
     return render_template('dashboard.html', user=user, money=money, total_lent=total_lent,
                            total_paid=total_paid, pending=pending, labels=labels, data=data,
-                           statuses=statuses, clients_count=clients_count, has_active_subscription=has_active_subscription, subscription=subscription, pay=PAYMENT_CONFIG)
+                           statuses=statuses, clients_count=clients_count, has_active_subscription=has_active_subscription, has_financial_analysis=has_financial_analysis, subscription=subscription, pay=PAYMENT_CONFIG)
+
+
+@app.route('/analisis-financiero')
+@login_required
+@subscription_active
+def financial_analysis():
+    user, membership = require_permission('reports.read')
+    subscription = (Subscription.query
+                    .filter_by(organization_id=membership.organization_id)
+                    .order_by(Subscription.created_at.desc()).first())
+    level = financial_analysis_level(subscription.plan if subscription else 'gratis')
+    if level < 1:
+        flash('El análisis financiero avanzado está disponible desde el plan Pro.', 'info')
+        return redirect(url_for('pricing'))
+
+    credits = (Credit.query.filter_by(organization_id=membership.organization_id)
+               .options(selectinload(Credit.installments), selectinload(Credit.client)).all())
+    payments = Payment.query.filter_by(
+        organization_id=membership.organization_id,
+        status='posted',
+    ).all()
+    analysis = build_financial_analysis(credits, payments)
+    return render_template(
+        'financial_analysis.html',
+        user=user,
+        money=money,
+        currency=membership.organization.currency,
+        analysis=analysis,
+        analysis_level=level,
+    )
 
 
 @app.route('/clients', methods=['GET', 'POST'])
