@@ -51,7 +51,7 @@ class TestAuthRegistration:
             assert managerws.Membership.query.count() == 0
             assert managerws.EmailVerificationToken.query.count() == 0
 
-    def test_registration_rolls_back_company_when_email_provider_rejects_message(self):
+    def test_registration_persists_company_when_email_provider_rejects_message(self):
         with patch.object(managerws, "email_provider_configured", return_value=True), patch.object(
             managerws, "send_email", return_value=False
         ):
@@ -59,12 +59,33 @@ class TestAuthRegistration:
 
         assert response.status_code == 302
         with managerws.app.app_context():
-            assert managerws.User.query.count() == 0
-            assert managerws.Organization.query.count() == 0
-            assert managerws.Membership.query.count() == 0
-            assert managerws.EmailVerificationToken.query.count() == 0
+            # Email delivery is external: it can fail after the company transaction commits.
+            # The owner can request a new verification message without losing the company.
+            assert managerws.User.query.count() == 1
+            assert managerws.Organization.query.count() == 1
+            assert managerws.Membership.query.count() == 1
+            assert managerws.EmailVerificationToken.query.count() == 1
+            assert managerws.AuditLog.query.filter_by(action="USER_REGISTERED").count() == 1
 
     def test_register_creates_user_company_and_owner_membership_then_login_after_verification(self):
+        # Simulate the PostgreSQL composite FK fk_audit_org_actor. It forces the
+        # owner membership to be inserted before the registration audit row.
+        with managerws.app.app_context():
+            managerws.db.session.execute(managerws.text("""
+                CREATE TRIGGER enforce_audit_membership_before_insert
+                BEFORE INSERT ON audit_log
+                WHEN NEW.organization_id IS NOT NULL AND NEW.actor_user_id IS NOT NULL
+                  AND NOT EXISTS (
+                    SELECT 1 FROM membership
+                    WHERE organization_id = NEW.organization_id
+                      AND user_id = NEW.actor_user_id
+                  )
+                BEGIN
+                    SELECT RAISE(ABORT, 'fk_audit_org_actor');
+                END;
+            """))
+            managerws.db.session.commit()
+
         with patch.object(managerws, "email_provider_configured", return_value=True), patch.object(managerws, "send_email", return_value=True) as send_email:
             response = self.register()
 
