@@ -1171,11 +1171,6 @@ def register():
     if User.query.filter((User.username == username) | (User.email == email)).first():
         flash('El usuario o correo ya está registrado.', 'danger')
         return redirect(url_for('login'))
-    if not email_provider_configured():
-        flash('No podemos crear la cuenta todavía: el servicio de correo de verificación no está configurado. Intenta más tarde.', 'danger')
-        logger.error('Registro bloqueado: no hay proveedor de correo configurado.')
-        return redirect(url_for('login'))
-
     org_name = (request.form.get('organization_name') or username).strip()[:160]
     slug = f"{username.lower().replace(' ', '-')}-{secrets.token_hex(4)}"
     user = User(
@@ -1221,15 +1216,19 @@ def register():
     token = make_token({'uid': user.id, 'secret': raw}, 'email-verification')
     base_url = os.environ.get('PUBLIC_BASE_URL') or request.url_root
     verification_url = urljoin(base_url.rstrip('/') + '/', url_for('verify_email', token=token))
-    try:
-        sent = send_email(
-            user.email,
-            'Verifica tu cuenta de ManagerW.S',
-            f'Verifica tu cuenta aquí:\n\n{verification_url}\n\nEl enlace vence en 24 horas.',
-        )
-    except Exception:
+    if email_provider_configured():
+        try:
+            sent = send_email(
+                user.email,
+                'Verifica tu cuenta de ManagerW.S',
+                f'Verifica tu cuenta aquí:\n\n{verification_url}\n\nEl enlace vence en 24 horas.',
+            )
+        except Exception:
+            sent = False
+            logger.exception('La empresa fue creada, pero falló el envío del correo de verificación.')
+    else:
         sent = False
-        logger.exception('La empresa fue creada, pero falló el envío del correo de verificación.')
+        logger.error('Empresa %s creada; configura un proveedor de correo para enviar la verificación.', org.id)
 
     if not sent:
         logger.warning('Empresa %s creada; correo de verificación pendiente para %s.', org.id, user.id)
