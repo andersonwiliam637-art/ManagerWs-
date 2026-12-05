@@ -15,7 +15,7 @@ import hmac
 import json
 import requests
 
-from flask import Flask, render_template, request, redirect, url_for, flash, session, abort
+from flask import Flask, render_template, request, redirect, url_for, flash, session, abort, g
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_sqlalchemy import SQLAlchemy
@@ -76,6 +76,14 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger('managerws')
 
 
+@app.before_request
+def attach_content_security_nonce():
+    g.csp_nonce = secrets.token_urlsafe(18)
+
+
+
+
+
 TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
 
@@ -109,7 +117,10 @@ def verify_turnstile_response(token):
 
 @app.context_processor
 def inject_turnstile_template_config():
-    return {'turnstile_site_key': (os.environ.get('TURNSTILE_SITE_KEY') or '').strip()}
+    return {
+        'turnstile_site_key': (os.environ.get('TURNSTILE_SITE_KEY') or '').strip(),
+        'csp_nonce': getattr(g, 'csp_nonce', ''),
+    }
 
 # ---------------------------------------------------------------------------
 # Database
@@ -965,13 +976,15 @@ def security_headers(response):
     response.headers['Cache-Control'] = 'no-store' if session.get('user_id') else 'no-cache'
     if IS_PRODUCTION:
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains; preload'
+        nonce = getattr(g, 'csp_nonce', '')
         response.headers['Content-Security-Policy'] = (
             "default-src 'self'; "
-            "script-src 'self' https://cdn.jsdelivr.net; "
+            f"script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com 'nonce-{nonce}'; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com; "
             "img-src 'self' data:; "
-            "connect-src 'self'; "
+            "connect-src 'self' https://challenges.cloudflare.com; "
+            "frame-src https://challenges.cloudflare.com; "
             "object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; "
             "upgrade-insecure-requests"
         )
