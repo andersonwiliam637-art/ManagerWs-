@@ -1,36 +1,32 @@
-# ManagerWS — revisión previa a staging: migraciones
+# ManagerWS — revisión de migraciones PostgreSQL
 
-Fecha de revisión: 2026-10-20
+Fecha de actualización: 2026-12-04
 
-## Hallazgo bloqueante para cambios de esquema
+## Estado
 
-El paquete declara Flask-Migrate, pero `migrations/` contiene únicamente `README.md` y no una estructura Alembic operativa con `env.py` y revisiones versionadas. No hay una revisión base ejecutable en este paquete.
+El servicio de producción está alojado en Render y la base ManagerWS visible en la cuenta conectada es Neon PostgreSQL, base managerws_db, esquema managerws.
 
-Una lectura de solo lectura del proyecto Supabase asociado encontró 24 tablas en `managerws` y las tablas/columnas principales de facturación esperadas, incluida `subscription.provider_plan_id`. No se ejecutó la aplicación Flask contra esa base ni se ha completado una comparación de cada columna, tipo, índice, secuencia y restricción del ORM.
+La carpeta migrations/ contiene instrucciones, pero no un entorno Alembic operativo con env.py, script.py.mako y revisiones versionadas. Los archivos migrations_phase*.sql son scripts históricos, no una cadena automática verificada.
 
-**Impacto:** no uses `flask db upgrade` ni `db.create_all()` como atajo. Primero debe terminarse la comparación integral y documentarse cómo versionar las modificaciones futuras del esquema.
+Una inspección de solo lectura confirmó que el esquema contiene la restricción compuesta fk_audit_org_actor en audit_log, que exige una membresía correspondiente antes de aceptar una acción de auditoría asociada a usuario y organización. No se modificó el esquema ni se ejecutaron migraciones.
 
-## Medidas de contención presentes
+## Riesgo
 
-- En producción, `AUTO_CREATE_DB=true` detiene el arranque.
-- El arranque no llama a `db.create_all()` en producción.
-- La documentación indica que el esquema `managerws` es privado y requiere una conexión PostgreSQL de backend.
+No uses flask db upgrade ni db.create_all() como atajo en producción. Podrían dejar el esquema divergente, crear objetos en el esquema equivocado o alterar la aplicación de forma no revisada.
 
-Estas medidas evitan la creación automática imprudente, pero no sustituyen una migración versionada.
+## Plan requerido
 
-## Trabajo requerido antes de desplegar
+1. Crear una copia aislada de la base Neon y verificar el procedimiento de restauración.
+2. Exportar el esquema managerws sin datos sensibles.
+3. Comparar modelos SQLAlchemy con columnas, tipos, valores por defecto, índices, secuencias, claves foráneas, restricciones y triggers.
+4. Inicializar Alembic en una rama de trabajo con el esquema explícito managerws.
+5. Crear una revisión base revisada manualmente sin recrear ni eliminar objetos existentes.
+6. Probar upgrade y rollback en staging, documentando cualquier migración de datos.
+7. Hacer merge y despliegue solo después de aprobación de CI y aceptación funcional.
 
-1. Exportar el esquema actual de `managerws` sin datos sensibles y comparar tablas/columnas/índices/constraints con los modelos de `app.py`.
-2. Crear la estructura Alembic en una rama y definir el tratamiento explícito del esquema `managerws`.
-3. Generar y revisar la revisión inicial contra una copia de staging; no inferirla desde producción ni aplicar `create_all()`.
-4. Verificar migraciones históricas fase por fase, ya que algunas usan nombres no calificados y pueden depender del `search_path`.
-5. Ensayar upgrade y restauración del backup; registrar resultados y diferencias.
+## Estado de validación
 
-## Estado de verificación
-
-- Pruebas locales incluidas: `39 passed, 9 subtests passed` en el entorno disponible.
-- Compilación sintáctica de `app.py` y `financial.py`: correcta en el entorno de pruebas.
-- Escaneo simple del ZIP en busca de `.env`, bases SQLite y nombres de archivos de credenciales: no encontró esos archivos.
-- Se inspeccionó el catálogo de Supabase en modo de solo lectura; no se verificó una conexión de ejecución desde Flask a Supabase.
-- No se ejecutó ninguna migración contra la base de datos.
-- No se probó el flujo real de pagos ni el despliegue en Railway.
+- Inspección de fk_audit_org_actor: confirmada en Neon por consulta de solo lectura.
+- No se ejecutó ninguna migración ni DDL contra Neon.
+- No se completó una comparación integral de todos los modelos y objetos de base.
+- No se certificó la conexión de ejecución de Render a Neon desde el proceso Flask.
