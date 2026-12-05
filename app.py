@@ -172,6 +172,11 @@ RECURRENTE_CHECKOUT_URLS = {
 }
 
 PLAN_NAMES = {'Gratis', 'pro', 'business', 'enterprise'}
+try:
+    BASIC_DEMO_DAYS = max(1, min(30, int(os.environ.get('BASIC_DEMO_DAYS', '7'))))
+except (TypeError, ValueError):
+    BASIC_DEMO_DAYS = 7
+
 FINANCIAL_ANALYSIS_PLAN_LEVELS = {
     'gratis': 0, 'basic': 0, 'básico': 0,
     'pro': 1, 'business': 2, 'enterprise': 3,
@@ -1161,6 +1166,9 @@ def register():
     if '@' not in email or len(email) > 254:
         flash('Debe proporcionar un correo válido.', 'danger')
         return redirect(url_for('login'))
+    if request.form.get('accept_terms') != 'yes':
+        flash('Debes aceptar los Términos de servicio y la Política de privacidad para crear una cuenta.', 'warning')
+        return redirect(url_for('login'))
     if len(password) < 10:
         flash('La contraseña debe tener al menos 10 caracteres.', 'danger')
         return redirect(url_for('login'))
@@ -1190,7 +1198,30 @@ def register():
         membership = Membership(organization_id=org.id, user_id=user.id, role='owner')
         db.session.add(membership)
         # PostgreSQL enforces fk_audit_org_actor: the owner membership must exist
-        # before USER_REGISTERED is inserted into audit_log.
+        # before audit rows for this owner are inserted.
+        db.session.flush()
+
+        trial_start = utcnow()
+        trial_end = trial_start + timedelta(days=BASIC_DEMO_DAYS)
+        demo_subscription = Subscription(
+            user_id=user.id,
+            organization_id=org.id,
+            provider='manual',
+            plan='Gratis',
+            currency=currency,
+            amount=Decimal('0.00'),
+            interval='month',
+            status='trialing',
+            current_period_start=trial_start,
+            current_period_end=trial_end,
+            trial_end=trial_end,
+            metadata_json={
+                'trial_type': 'basic_demo',
+                'trial_days': BASIC_DEMO_DAYS,
+                'auto_charge': False,
+            },
+        )
+        db.session.add(demo_subscription)
         db.session.flush()
 
         db.session.add(EmailVerificationToken(
@@ -1200,6 +1231,14 @@ def register():
         ))
         audit('USER_REGISTERED', actor_user_id=user.id, organization_id=org.id,
               target_type='user', target_id=user.id)
+        audit('BASIC_DEMO_STARTED', actor_user_id=user.id, organization_id=org.id,
+              target_type='subscription', target_id=demo_subscription.id,
+              metadata={'plan': 'Gratis', 'trial_days': BASIC_DEMO_DAYS,
+                        'trial_end': trial_end.isoformat(), 'auto_charge': False})
+        audit('TERMS_PRIVACY_ACCEPTED', actor_user_id=user.id, organization_id=org.id,
+              target_type='organization', target_id=org.id,
+              metadata={'terms_version': '2026-12-04',
+                        'privacy_version': '2026-12-04'})
         # Commit the account atomically before attempting external email delivery.
         # A transient email outage must not roll back a valid company registration.
         db.session.commit()
@@ -1304,6 +1343,41 @@ def verify_email(token):
     db.session.commit()
     flash('Correo verificado correctamente.', 'success')
     return redirect(url_for('login'))
+
+
+@app.route('/change-password', methods=['GET', 'POST'])
+@login_required
+@limiter.limit('5 per hour')
+def change_password():
+    user = current_user()
+    if request.method == 'POST':
+        current_password = request.form.get('current_password') or ''
+        new_password = request.form.get('new_password') or ''
+        confirm_password = request.form.get('confirm_password') or ''
+        if not check_password_hash(user.password, current_password):
+            flash('La contraseña actual no es correcta.', 'danger')
+            return redirect(url_for('change_password'))
+        if len(new_password) < 10:
+            flash('La nueva contraseña debe tener al menos 10 caracteres.', 'danger')
+            return redirect(url_for('change_password'))
+        if new_password != confirm_password:
+            flash('La confirmación de la nueva contraseña no coincide.', 'danger')
+            return redirect(url_for('change_password'))
+        if check_password_hash(user.password, new_password):
+            flash('La nueva contraseña debe ser diferente de la actual.', 'warning')
+            return redirect(url_for('change_password'))
+
+        user.password = generate_password_hash(new_password, method='pbkdf2:sha256:600000')
+        membership = current_membership(user)
+        audit('PASSWORD_CHANGED', actor_user_id=user.id,
+              organization_id=membership.organization_id if membership else None,
+              target_type='user', target_id=user.id)
+        db.session.commit()
+        session.clear()
+        flash('Tu contraseña fue actualizada. Inicia sesión nuevamente.', 'success')
+        return redirect(url_for('login'))
+
+    return render_template('change_password.html', user=user)
 
 
 @app.route('/forgot-password', methods=['GET', 'POST'])
@@ -2541,9 +2615,19 @@ with app.app_context():
     # create_all is permitted only for local SQLite development. Production schema is
     # managed by reviewed migrations; never let startup create a parallel schema.
     auto_create = os.environ.get('AUTO_CREATE_DB', 'true' if not IS_PRODUCTION else 'false').lower() == 'true'
-    if auto_create and not IS_PRODUCTION and (not db_url or db_url.startswith('sqlite:')):
+    allow_staging_bootstrap = (
+        os.environ.get('APP_ENV', '').strip().lower() == 'staging'
+        and os.environ.get('ALLOW_STAGING_SCHEMA_BOOTSTRAP', 'false').strip().lower() == 'true'
+    )
+    if auto_create and allow_staging_bootstrap:
+        # This opt-in is intended only for a fresh, isolated staging database.
+        # Never set ALLOW_STAGING_SCHEMA_BOOTSTRAP on the production service.
         db.create_all()
-    elif auto_create and IS_PRODUCTION:
+        logger.warning('Staging schema bootstrap completed using SQLAlchemy metadata.')
+
+    if auto_create and not allow_staging_bootstrap and not IS_PRODUCTION and (not db_url or db_url.startswith('sqlite:')):
+        db.create_all()
+    elif auto_create and not allow_staging_bootstrap and IS_PRODUCTION:
         raise RuntimeError('AUTO_CREATE_DB no puede estar habilitado en producción; aplique migraciones revisadas.')
 
     admin_user = os.environ.get('ADMIN_USERNAME')
