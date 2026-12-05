@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
+<script nonce="{{ csp_nonce }}">if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 <style>
 :root {
   --bg: #0B0B0D;
@@ -521,7 +521,7 @@ footer a:hover { color: var(--gold); }
 {% block content %}{% endblock %}
 
 <div class="floating-actions">
-  <a href="https://www.paypal.com/paypalme/andersonwiliam" target="_blank" class="paypal" title="PayPal" rel="noopener">P</a>
+  
   <a href="https://wa.me/50254154016" target="_blank" class="whatsapp" title="WhatsApp" rel="noopener">W</a>
 </div>
 
