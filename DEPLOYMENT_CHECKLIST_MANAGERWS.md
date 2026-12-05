@@ -1,48 +1,71 @@
-# ManagerWS — checklist de publicación
+# ManagerWS — Render deployment checklist
 
-> Estado: candidato corregido; no desplegado ni certificado para cobros reales. La configuración PayPal Live queda apagada por defecto.
+## Current service
 
-## 1. Repositorio
+- Render service: ManagerWs-
+- Runtime: Docker using the root Dockerfile
+- Repository: andersonwiliam637-art/ManagerWs-
+- Production branch: main
+- Health endpoint: /health
+- Database readiness endpoint: /ready
+- Database platform: Neon PostgreSQL, schema managerws
 
-- El repositorio compartido `andersonwiliam637-art/ManagerWs-` existe, pero actualmente está vacío.
-- Extraer este ZIP y subir todos sus archivos y carpetas a la raíz de ese repositorio. No subir únicamente el ZIP ni agregar una carpeta contenedora adicional.
-- Mantener el repositorio privado y confirmar que `.env`, bases SQLite, volcados, credenciales y claves privadas no estén en Git.
-- Activar MFA en GitHub y restringir colaboradores.
+Do not connect a staging branch to the production Render service. The Render service is configured for automatic deploys from main.
 
-## 2. Servicio Railway
+## Required Render environment variables
 
-- Crear un proyecto/servicio nuevo llamado `ManagerWS`; no reutilizar proyectos de otras aplicaciones.
-- Conectar el repositorio privado y usar el `Dockerfile` de la raíz.
-- Configurar dominio HTTPS público y `PUBLIC_BASE_URL` con ese mismo origen.
-- Confirmar `GET /health` (proceso vivo) y `GET /ready` (conectividad SQL).
+Set values directly in Render → ManagerWS → Environment. Do not commit or share secrets.
 
-## 3. Variables obligatorias del backend
+- FLASK_ENV=production
+- AUTO_CREATE_DB=false
+- SECRET_KEY — unique high-entropy secret
+- DATABASE_URL — the intended Neon PostgreSQL connection
+- REDIS_URL — shared Redis-compatible storage for rate limiting
+- PUBLIC_BASE_URL — canonical HTTPS address of ManagerWS
+- EMAIL_PROVIDER=resend
+- RESEND_API_KEY
+- EMAIL_FROM — sender on a verified Resend domain
+- RECURRENTE_WEBHOOK_SECRET
+- RECURRENTE_PRODUCT_PRO_ID
+- RECURRENTE_PRODUCT_BUSINESS_ID
+- RECURRENTE_PRODUCT_ENTERPRISE_ID
+- TURNSTILE_SITE_KEY
+- TURNSTILE_SECRET_KEY
+- TURNSTILE_EXPECTED_HOSTNAME — must match the actual domain that serves the registration page
+- TURNSTILE_ENFORCED=false until both keys and hostname have been validated end to end
 
-Configurar secretos directamente en Railway; no ponerlos en GitHub ni enviarlos por chat:
+Optional capacity settings: DB_POOL_SIZE and DB_MAX_OVERFLOW.
 
-- `FLASK_ENV=production`
-- `AUTO_CREATE_DB=false`
-- `SECRET_KEY` — valor aleatorio fuerte y exclusivo
-- `DATABASE_URL` — conexión **PostgreSQL directa** al proyecto correcto de Supabase; no usar service-role key ni URL REST
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`
-- `REDIS_URL` — Redis gestionado para límites de solicitudes compartidos entre réplicas
-- `PUBLIC_BASE_URL` — origen HTTPS público de ManagerWS
+For Render Free, use Resend's HTTPS API rather than SMTP delivery on ports 25, 465, or 587; Render documents outbound SMTP port restrictions for Free web services.
 
-Si se necesita bootstrap de administrador, configurar `ADMIN_USERNAME`, `ADMIN_EMAIL` y `ADMIN_PASSWORD` antes del primer arranque y retirar `ADMIN_PASSWORD` después de confirmar la cuenta.
+## Registration release gate
 
-## 4. Esquema y migraciones
+1. Open /health and confirm the process responds.
+2. Open /ready and confirm PostgreSQL is reachable.
+3. Verify Turnstile host and secret configuration before setting TURNSTILE_ENFORCED=true.
+4. Verify Resend accepts a message to a controlled test mailbox.
+5. Test signup with a new test email and confirm the Organization, User, Membership, verification token, and audit record are committed.
+6. Simulate email provider failure and confirm the company remains created and verification can be resent.
+7. Test duplicate email/username rejection.
+8. Test isolation across two staging organizations.
 
-- Antes de desplegar, comparar modelos con tablas/columnas, claves, índices y constraints existentes bajo `managerws`.
-- Hacer backup y revisar cada SQL antes de ejecutar. No usar `db.create_all()` en producción.
-- `migrations/` aún no tiene `env.py` ni revisiones Alembic versionadas; no asumir que `flask db upgrade` migrará la base real.
-- Confirmar que el usuario de PostgreSQL del backend solo tenga los permisos necesarios sobre el esquema privado `managerws`.
+## Database migration gate
 
-## 5. PayPal Live
+- Take and verify a backup before schema changes.
+- Compare Neon schema managerws with the SQLAlchemy models.
+- migrations/ does not yet contain versioned Alembic revisions.
+- Do not run db.create_all() or historical SQL scripts against production.
+- Build and review a migration chain on an isolated staging branch first.
 
-Seguir `PAYPAL_LIVE_HANDOFF.md`. Configurar `PAYPAL_MODE=live`, moneda soportada y planes mensuales activos. Primero mantener `PAYPAL_ENABLED=false`. El checkout solo se debe habilitar cuando el backend y los webhooks estén listos.
+## Recurrente release gate
 
-La aplicación valida por API que el plan seleccionado está activo y que sus importes, moneda y periodicidad coinciden con la configuración. Eso no sustituye una transacción real de aceptación. Si se realiza esa comprobación en Live, será un cargo real, potencialmente con comisión.
+- Hosted checkout links in app.py must match the intended plans.
+- Configure the webhook URL as https://YOUR-DOMAIN/webhooks/recurrente.
+- Configure the signing secret in Render.
+- Verify the exact Recurrente product IDs for Pro, Business, and Enterprise.
+- Test valid signatures, invalid signatures, duplicate event delivery, wrong amounts, payment failure, cancellation, and reactivation.
+- Do not claim live payment verification from mocked unit tests alone.
 
-## 6. Criterio de salida
+## Hosting recommendation
 
-No declarar producción lista hasta verificar en la instancia desplegada: registro/verificación/recuperación por SMTP, aislamiento entre dos organizaciones, operaciones financieras clave, límites de solicitud con Redis, backup/restauración, conexión al esquema correcto y un ciclo de suscripción y cancelación mediante webhooks firmados. Recurrente queda fuera de este release.
+Render Free spins down after inactivity and has an ephemeral filesystem. ManagerWS must keep business records in Neon, not local files or SQLite. Use a paid Render compute instance when the application needs always-on availability, predictable response times, or a persistent disk. Upgrading the web service's compute plan is separate from upgrading the workspace plan.
