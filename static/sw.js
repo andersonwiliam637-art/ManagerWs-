@@ -1,4 +1,4 @@
-const CACHE = 'managerws-static-v4';
+const CACHE = 'managerws-static-v5';
 const STATIC_ASSETS = ['/static/manifest.json', '/static/managerws-icon.svg', '/static/icon-192.png'];
 
 self.addEventListener('install', event => {
