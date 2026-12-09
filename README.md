@@ -39,7 +39,7 @@ New registrations require acceptance of the Terms of Service and Privacy Policy.
 - Organization + Membership multi-tenancy with organization-scoped data access.
 - Password hashing, email verification, password recovery, CSRF protection, rate limiting, and audit logging.
 - Credit schedules, payment allocations, cash operations, collection workflows, and an auditable ledger.
-- Recurrente subscription activation from verified, idempotently processed webhook events.
+- Recurrente subscription activation from verified, idempotently processed webhook events. One-time payments are rejected; exact recurring product IDs and URLs are required, and a valid recurring purchase can convert the no-card Basic demo in place.
 - Plan-gated financial analytics:
   - Pro: portfolio, recovery, outstanding balances, and six-month collection trends.
   - Business: Pro analytics plus overdue aging and largest outstanding exposures.
@@ -48,7 +48,7 @@ New registrations require acceptance of the Terms of Service and Privacy Policy.
 
 ## Production configuration
 
-Configure secrets only in Render environment variables. See DEPLOYMENT_CHECKLIST_MANAGERWS.md.
+The target application runtime is Vercel with Neon PostgreSQL. Configure production secrets only in Vercel project environment variables; keep Render only for the existing Redis-compatible Key Value service until it is replaced. See DEPLOYMENT_CHECKLIST_MANAGERWS.md.
 
 Minimum production settings:
 - FLASK_ENV=production
