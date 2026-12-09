@@ -82,7 +82,7 @@ class Phase6AppStaticTests(unittest.TestCase):
         self.assertIn("RECURRENTE_CHECKOUT_URL_PRO", SOURCE)
         self.assertIn("RECURRENTE_CHECKOUT_URL_BUSINESS", SOURCE)
         self.assertIn("RECURRENTE_CHECKOUT_URL_ENTERPRISE", SOURCE)
-        self.assertIn("RECURRENTE_PRODUCT_PRO_ID", SOURCE)
+        self.assertIn("RECURRENTE_PRODUCT_{plan_name.upper()}_ID", SOURCE)
         self.assertIn("if configured_product_id and product_id and amount == expected", SOURCE)
         self.assertNotIn("app.recurrente.com/s/willy-salan/", SOURCE)
         checkout = function_body('checkout')
