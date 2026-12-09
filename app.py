@@ -2164,7 +2164,10 @@ def process_recurrente_event(payload, webhook_row):
         if not recurrente_subscription_id or payload.get('status') != 'succeeded':
             webhook_row.status = 'ignored'
             webhook_row.processed_at = utcnow()
-            webhook_row.error_message = 'Successful recurring payment and subscription ID are required.'
+            webhook_row.error_message = (
+                'Only a successful recurring subscription payment with a subscription ID can activate a plan; '
+                'one-time payments are not subscription purchases.'
+            )
             return
 
         plan_name = recurrente_plan_from_payment(payload)
@@ -2229,11 +2232,24 @@ def process_recurrente_event(payload, webhook_row):
             membership = memberships[0]
             current = (Subscription.query.filter_by(organization_id=membership.organization_id)
                        .order_by(Subscription.created_at.desc()).first())
-            if current and current.is_current:
+            current_metadata = current.metadata_json if current and isinstance(current.metadata_json, dict) else {}
+            is_unpaid_basic_demo = bool(
+                current
+                and current.provider == 'manual'
+                and current.plan.lower() == 'gratis'
+                and current.status == 'trialing'
+                and Decimal(str(current.amount or 0)) == Decimal('0.00')
+                and current_metadata.get('trial_type') == 'basic_demo'
+                and current_metadata.get('auto_charge') is False
+            )
+            if current and current.is_current and not is_unpaid_basic_demo:
                 webhook_row.status = 'ignored'
                 webhook_row.processed_at = utcnow()
-                webhook_row.error_message = 'An active subscription already exists for this organization; automatic provider switching is blocked.'
+                webhook_row.error_message = 'An active paid or non-demo subscription already exists; automatic provider switching is blocked.'
                 return
+            # A verified recurring charge may convert the explicit no-card Basic demo
+            # in place. Do not create a second subscription or block the customer's
+            # first paid purchase during the seven-day demo.
             subscription = current or Subscription(
                 user_id=owner.id,
                 organization_id=membership.organization_id,
