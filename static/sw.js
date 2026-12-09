@@ -1,5 +1,5 @@
-const CACHE = 'managerws-static-v3';
-const STATIC_ASSETS = ['/static/manifest.json', '/static/icon-192.png', '/static/icon-512.png'];
+const CACHE = 'managerws-static-v4';
+const STATIC_ASSETS = ['/static/manifest.json', '/static/managerws-icon.svg', '/static/icon-192.png', '/static/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(STATIC_ASSETS)));
