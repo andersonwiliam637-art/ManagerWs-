@@ -120,6 +120,80 @@ class TestRecurrenteWebhook:
             assert managerws.Subscription.query.count() == 1
             assert managerws.BillingTransaction.query.count() == 1
 
+    def test_successful_recurring_payment_converts_active_basic_demo(self, monkeypatch):
+        self.create_owner()
+        with managerws.app.app_context():
+            user = managerws.User.query.filter_by(email="billing-owner@example.com").one()
+            membership = managerws.Membership.query.filter_by(user_id=user.id).one()
+            now = managerws.utcnow()
+            demo = managerws.Subscription(
+                user_id=user.id,
+                organization_id=membership.organization_id,
+                provider="manual",
+                plan="Gratis",
+                currency="GTQ",
+                amount=managerws.Decimal("0.00"),
+                status="trialing",
+                current_period_start=now,
+                current_period_end=now + timedelta(days=7),
+                trial_end=now + timedelta(days=7),
+                metadata_json={
+                    "trial_type": "basic_demo",
+                    "trial_days": 7,
+                    "auto_charge": False,
+                },
+            )
+            managerws.db.session.add(demo)
+            managerws.db.session.commit()
+            demo_id = demo.id
+
+        response = self.send_event(
+            monkeypatch,
+            self.successful_payment(),
+            "msg_recurrente_convert_demo",
+        )
+        assert response.status_code == 200
+        assert response.get_json()["status"] == "processed"
+
+        with managerws.app.app_context():
+            subscriptions = managerws.Subscription.query.all()
+            assert len(subscriptions) == 1
+            subscription = subscriptions[0]
+            assert subscription.id == demo_id
+            assert subscription.provider == "recurrente"
+            assert subscription.plan == "pro"
+            assert subscription.amount == managerws.Decimal("99.00")
+            assert subscription.status == "active"
+            assert subscription.provider_subscription_id == "sub_managerws_001"
+            assert managerws.BillingTransaction.query.filter_by(
+                provider_transaction_id="pay_managerws_001"
+            ).count() == 1
+
+    def test_one_time_payment_is_never_activated_as_a_subscription(self, monkeypatch):
+        self.create_owner()
+        payload = self.successful_payment()
+        payload["amount_in_cents"] = 10000
+        payload["product"] = {"id": "pay_one_time_test"}
+        payload["subscription"] = {"id": None}
+        payload["payment"]["paymentable"] = {
+            "id": "on_one_time_test",
+            "type": "OneTimePayment",
+        }
+
+        response = self.send_event(
+            monkeypatch,
+            payload,
+            "msg_recurrente_one_time_payment",
+        )
+        assert response.status_code == 200
+        assert response.get_json()["status"] == "ignored"
+
+        with managerws.app.app_context():
+            assert managerws.Subscription.query.count() == 0
+            assert managerws.BillingTransaction.query.count() == 0
+            webhook = managerws.BillingWebhookEvent.query.one()
+            assert "one-time payments" in webhook.error_message
+
     def test_invalid_signature_cannot_create_or_activate_a_subscription(self, monkeypatch):
         self.create_owner()
         response = self.send_event(
