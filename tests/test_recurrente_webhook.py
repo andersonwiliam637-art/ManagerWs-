@@ -47,10 +47,17 @@ class TestRecurrenteWebhook:
             ))
             managerws.db.session.commit()
 
-    def send_event(self, monkeypatch, payload, message_id, *, invalid_signature=False):
+    def send_event(
+        self, monkeypatch, payload, message_id, *,
+        invalid_signature=False, configure_products=True
+    ):
         secret_bytes = b"managerws-recurrente-test-signing-secret"
         secret = "whsec_" + base64.b64encode(secret_bytes).decode("ascii")
         monkeypatch.setenv("RECURRENTE_WEBHOOK_SECRET", secret)
+        if configure_products:
+            monkeypatch.setenv("RECURRENTE_PRODUCT_PRO_ID", "prod_managerws_pro")
+            monkeypatch.setenv("RECURRENTE_PRODUCT_BUSINESS_ID", "prod_managerws_business")
+            monkeypatch.setenv("RECURRENTE_PRODUCT_ENTERPRISE_ID", "prod_managerws_enterprise")
 
         timestamp = str(int(datetime.utcnow().timestamp()))
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -207,6 +214,26 @@ class TestRecurrenteWebhook:
         with managerws.app.app_context():
             assert managerws.Subscription.query.count() == 0
             assert managerws.BillingWebhookEvent.query.count() == 0
+
+    def test_missing_exact_recurrente_product_id_fails_closed(self, monkeypatch):
+        self.create_owner()
+        payload = self.successful_payment()
+
+        response = self.send_event(
+            monkeypatch,
+            payload,
+            "msg_recurrente_missing_product_config",
+            configure_products=False,
+        )
+        assert response.status_code == 200
+        assert response.get_json()["status"] == "ignored"
+
+        with managerws.app.app_context():
+            assert managerws.Subscription.query.count() == 0
+            assert managerws.BillingTransaction.query.count() == 0
+            row = managerws.BillingWebhookEvent.query.one()
+            assert row.status == "ignored"
+            assert "amount, currency, or configured product ID" in row.error_message
 
     def test_wrong_amount_is_ignored_without_granting_access(self, monkeypatch):
         self.create_owner()
