@@ -83,15 +83,19 @@
         </ul>
       </div>
 
-      {% if logged %}
+      {% if logged and plan.currency == 'GTQ' and recurrente_links.get(name) %}
         <div style="margin-top: auto;">
           <a href="{{ recurrente_links[name] }}" class="btn full" target="_blank" rel="noopener noreferrer"
              style="display: block; text-align: center;">
             Suscribirme con Recurrente · {{ plan.symbol }}{{ plan[name] }}/mes
           </a>
           <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.65rem; line-height: 1.5;">
-            Usa en Recurrente el mismo correo verificado de tu cuenta ManagerWS. La activación y las renovaciones se confirman automáticamente al recibirse el pago.
+            Usa en Recurrente el mismo correo verificado de tu cuenta ManagerWS. La activación requiere un cobro recurrente válido y un webhook verificado.
           </p>
+        </div>
+      {% elif logged %}
+        <div class="notice" style="margin-top:auto;">
+          El pago en línea para este plan y moneda todavía no está habilitado. No se realizará ningún cobro desde este botón.
         </div>
       {% else %}
         <a href="{{ url_for('login') }}" class="btn full" style="margin-top: auto;">
