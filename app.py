@@ -168,11 +168,12 @@ PAYMENT_CONFIG = {
     'whatsapp': os.environ.get('WHATSAPP', ''),
 }
 
-# Hosted recurring checkout links supplied for the ManagerWS plans.
+# Only verified Recurrente recurring-subscription checkout URLs belong here.
+# One-time payment links must never be used for monthly subscriptions.
 RECURRENTE_CHECKOUT_URLS = {
-    'pro': 'https://app.recurrente.com/s/willy-salan/managerws-pro',
-    'business': 'https://app.recurrente.com/s/willy-salan/managerws-bussines',
-    'enterprise': 'https://app.recurrente.com/s/willy-salan/managerws-enterprise',
+    'pro': (os.environ.get('RECURRENTE_CHECKOUT_URL_PRO') or '').strip(),
+    'business': (os.environ.get('RECURRENTE_CHECKOUT_URL_BUSINESS') or '').strip(),
+    'enterprise': (os.environ.get('RECURRENTE_CHECKOUT_URL_ENTERPRISE') or '').strip(),
 }
 
 PLAN_NAMES = {'Gratis', 'pro', 'business', 'enterprise'}
@@ -2120,7 +2121,8 @@ def recurrente_plan_from_payment(payload):
     for plan_name in ('pro', 'business', 'enterprise'):
         expected = Decimal(str(PLANS_PPP['GT'][plan_name])).quantize(Decimal('0.01'))
         configured_product_id = (os.environ.get(f'RECURRENTE_PRODUCT_{plan_name.upper()}_ID') or '').strip()
-        if amount == expected and (not configured_product_id or configured_product_id == product_id):
+        # Fail closed: activation requires the exact configured recurring product ID.
+        if configured_product_id and product_id and amount == expected and configured_product_id == product_id:
             matches.append(plan_name)
     return matches[0] if len(matches) == 1 else None
 
