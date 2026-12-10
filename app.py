@@ -1386,7 +1386,7 @@ def change_password():
 
 
 @app.route('/forgot-password', methods=['GET', 'POST'])
-@limiter.limit('5 per hour')
+@limiter.limit('5 per 15 minutes', methods=['POST'])
 def forgot_password():
     if request.method == 'POST':
         email = (request.form.get('email') or '').strip().lower()
