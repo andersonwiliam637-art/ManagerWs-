@@ -77,6 +77,9 @@ class Phase6AppStaticTests(unittest.TestCase):
         self.assertIn("if self.status == 'past_due':", model)
         self.assertIn('self.grace_period_end is not None and self.grace_period_end > now', model)
 
+    def test_forgot_password_rate_limit_applies_only_to_post_requests(self):
+        self.assertIn("@limiter.limit('5 per 15 minutes', methods=['POST'])", SOURCE)
+
     def test_recurrente_is_the_only_plan_checkout(self):
         self.assertIn("RECURRENTE_CHECKOUT_URLS", SOURCE)
         self.assertIn("RECURRENTE_CHECKOUT_URL_PRO", SOURCE)
