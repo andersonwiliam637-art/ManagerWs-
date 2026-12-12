@@ -76,6 +76,28 @@ class TestEmailDelivery:
         assert len(smtp.messages) == 1
         assert smtp.messages[0]["To"] == "customer@example.com"
 
+    def test_resend_error_logs_provider_reason_without_credentials(self, monkeypatch, caplog):
+        import logging
+        self.clear_email_env(monkeypatch)
+        monkeypatch.setenv("EMAIL_PROVIDER", "resend")
+        monkeypatch.setenv("RESEND_API_KEY", "re_test_key_never_log")
+        monkeypatch.setenv("EMAIL_FROM", "ManagerWS <notificaciones@example.com>")
+        response = SimpleNamespace(
+            status_code=403,
+            json=lambda: {
+                "name": "validation_error",
+                "message": "The example.com domain is not verified."
+            }
+        )
+        monkeypatch.setattr(managerws.requests, "post", lambda *args, **kwargs: response)
+
+        with caplog.at_level(logging.ERROR):
+            assert managerws.send_email("owner@example.com", "Verify", "link") is False
+
+        assert "HTTP 403" in caplog.text
+        assert "domain is not verified" in caplog.text
+        assert "re_test_key_never_log" not in caplog.text
+
     def test_resend_success_does_not_use_smtp_fallback(self, monkeypatch):
         self.clear_email_env(monkeypatch)
         monkeypatch.setenv("RESEND_API_KEY", "re_test_key")
