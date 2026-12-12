@@ -348,7 +348,22 @@ def _send_via_resend(to, subject, body):
         if response.status_code in (200, 201):
             logger.info('Correo transaccional aceptado por Resend.')
             return True
-        logger.error('Resend rechazó el correo (HTTP %s).', response.status_code)
+        # Log only provider diagnostics, never the API key or email body.
+        error_code = ''
+        error_message = ''
+        try:
+            error_payload = response.json()
+            if isinstance(error_payload, dict):
+                error_code = str(error_payload.get('name') or error_payload.get('code') or '')[:80]
+                error_message = str(error_payload.get('message') or error_payload.get('error') or '')[:400]
+        except (ValueError, AttributeError):
+            error_message = str(getattr(response, 'text', '') or '')[:400]
+        logger.error(
+            'Resend rechazó el correo (HTTP %s, código=%s): %s',
+            response.status_code,
+            error_code or 'sin_código',
+            error_message or 'El proveedor no devolvió detalles.'
+        )
         return False
     except requests.RequestException as exc:
         logger.error('Resend no respondió (%s).', type(exc).__name__)
